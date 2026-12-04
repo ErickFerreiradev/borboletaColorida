@@ -213,7 +213,7 @@ const CONFIG = {
   pedidoFala: "Quer namorar comigo? 💍",
   pedidoSim: "Sim! Mil vezes sim! 💕",
   pedidoFinal: "Agora é oficial! Te amo demais!! (o primeiro eu te amo do casal) 💍💕",
-  pedidoNao: "Sabia que voce me odiava",
+  pedidoNao: "Sabia que voce me odiava e que era tudo uma aposta! 😢",
   // cutscene das estações (depois da fase 2)
   anosJuntos: 3,
   textoAnosDepois: "3 anos depois...",
@@ -377,7 +377,7 @@ const gameBgm = {
       this.audio.loop = true;
       this.audio.preload = 'auto';
       // Música ambiente: fica em segundo plano, sem competir com os efeitos.
-      this.audio.volume = 0.08;
+      this.audio.volume = 0.02;
     }
     if (this.audio.paused) {
       const playback = this.audio.play();
@@ -408,7 +408,7 @@ const romanceBgm = {
   })(),
   start() {
     if (!this.audio) return;
-    this.audio.volume = 1.0;
+    this.audio.volume = 0.8;
     if (this.audio.paused) {
       const playback = this.audio.play();
       if (playback && typeof playback.catch === 'function') playback.catch(() => {});
