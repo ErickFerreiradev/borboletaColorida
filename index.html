@@ -80,7 +80,7 @@
     background: rgba(255,255,255,.16); color: #fff; font-size: 30px; touch-action: none; user-select: none; -webkit-user-select: none;
   }
   #touch button.pressed { background: rgba(255,140,40,.55); }
-  @media (pointer: coarse) { #touch { display: flex; } }
+  body.toque #touch { display: flex; }
 
   /* Tablets e celulares: menu ocupa a tela disponível e pode rolar sem cortar conteúdo. */
   @media (max-width: 900px) {
@@ -143,7 +143,8 @@
         <div class="btn-row">
           <button class="big sec stage-btn" id="btnStage1">Fase 1 (Cinema) 🎬</button>
           <button class="big sec stage-btn" id="btnStage2">Fase 2 (Apê) 💍</button>
-          <button class="big sec stage-btn" id="btnFinal">Fase 3 (Casamento) 💒</button>
+          <button class="big sec stage-btn" id="btnPark">Fase 3 (Parque) 🎡</button>
+          <button class="big sec stage-btn" id="btnFinal">Fase 4 (Casamento) 💒</button>
         </div>
       </div>
       <small>Setas ou A / D para andar &nbsp;•&nbsp; Espaço ou ↑ para pular &nbsp;•&nbsp; Pule em cima dos inimigos!</small>
@@ -190,6 +191,8 @@
    ============================================================ */
 const CONFIG = {
   titulo: "Borboleta colorida",
+  liberarFases: false, // false = fases só liberam depois de zerar uma vez (true = sempre liberadas, para testar)
+
   nomeDela: "Gi",
   filme: "A Forja",
   intro: "Tudo tem um começo. ajude a Gi nessa aventura cheia de memórias, obstáculos e um destino bem especial.",
@@ -215,9 +218,21 @@ const CONFIG = {
   pedidoFinal: "Agora é oficial! Te amo demais!! (o primeiro eu te amo do casal) 💍💕",
   pedidoNao: "Sabia que voce me odiava e que era tudo uma aposta! 😢",
   // cutscene das estações (depois da fase 2)
-  anosJuntos: 3,
-  textoAnosDepois: "3 anos depois...",
+  estacoesPorCaminhada: 6, // 6 estações = 1 ano e meio
+  textoAnosDepois: "1 ano e meio depois...",
   textoGrandeDia: "...chegou o grande dia! 💒",
+  // fase do parque (depois das estações, antes do casamento)
+  textoParque: "...um passeio especial no parque 🎡",
+  parqueFala1: "Comprei os ingressos pra roda gigante! Vem comigo? 🎡💕",
+  parqueResposta: "Vou pra qualquer lugar com você! 💕",
+  parqueDepois: "Algum tempo depois...",
+  parquePedido: "Gi, aqui em cima, pertinho do céu... quer casar comigo? 💍",
+  parquePedidoSim: "Sim! Sim! Mil vezes sim! 💍💕",
+  parquePedidoFinal: "Você me fez o homem mais feliz do mundo! Te amo! 💕",
+  parquePedidoNao: "Mas... eu achei que você me amava! 😭",
+  parqueGrito: "AAAAAAAH!! 😱",
+  parqueQueda: "Tá bom, tá bom... vou pensar melhor! 😵‍💫",
+  parqueDeNovo: "Ótimo! Vou perguntar de novo 😇",
   // fase final (casamento)
   padreFala1: "Erick, aceita Giovanna como sua futura esposa?",
   erickSim: "Aceito! 💕",
@@ -473,7 +488,7 @@ const tAct = document.getElementById('tAct');
 tAct.addEventListener('pointerdown', e => { e.preventDefault(); action(); });
 
 function dialogActive() {
-  return !!dlg && (state === 'dialog' || state === 'wedding' || (state === 'cutscene' && cut && cut.dlg));
+  return !!dlg && (state === 'dialog' || state === 'wedding' || state === 'park' || (state === 'cutscene' && cut && cut.dlg));
 }
 
 addEventListener('keydown', e => {
@@ -813,7 +828,13 @@ let dlg = null, fade = null, choiceRects = [];
 let timeJump = null, apartmentReveal = 0;
 const T = s => s.replace('{nome}', CONFIG.nomeDela);
 // Detecta celulares e tablets mesmo quando o navegador informa ponteiro preciso (ex.: iPad com trackpad).
-const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 || Math.min(screen.width, screen.height) <= 900;
+// Só celular/tablet: tela de toque como entrada principal, ou aparelho móvel (iPad se identifica como Mac com multitoque).
+let isTouch = matchMedia('(pointer: coarse)').matches || /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function modoToque(ligado) { isTouch = ligado; document.body.classList.toggle('toque', ligado); }
+modoToque(isTouch);
+addEventListener('touchstart', () => modoToque(true), { passive: true }); // tocou na tela: mostra os botões
+addEventListener('keydown', () => modoToque(false));                      // usou o teclado: esconde
 
 function getBoyX() { return sceneMode === 'interlude' ? 680 : PRO.boyX; }
 
@@ -939,7 +960,12 @@ function choose(i) {
   if (!dlg || dlg.phase === 'emote' || fade) return;
   if (i === 0) {
     sfx.heart();
-    if (dlg.isWedding) {
+    if (dlg.isParkProposal) {
+      dlg.steps = [
+        { who: 'girl', text: CONFIG.parquePedidoSim },
+        { who: 'boy', text: CONFIG.parquePedidoFinal, end: 'yes_park' }
+      ];
+    } else if (dlg.isWedding) {
       dlg.steps = [
         { who: 'girl', text: CONFIG.casamentoSim },
         { who: 'priest', text: CONFIG.padreFinal, end: 'yes_wedding' }
@@ -963,7 +989,11 @@ function choose(i) {
     dlg.i = 0; setStep();
   } else {
     sfx.hurt();
-    if (dlg.isWedding) {
+    if (dlg.isParkProposal) {
+      // Humor: disse "Não" na roda gigante... voa da cabine!
+      dlg = null;
+      park.phase = 'toss'; park.pt = 0; park.kneel = false; park.boxOpen = 0;
+    } else if (dlg.isWedding) {
       wed.sad = true;
       sfx.cry();
       dlg.steps = [{ who: 'boy', text: CONFIG.casamentoNao, sadWedding: true }];
@@ -999,11 +1029,13 @@ function finishProposalDialogYes() {
 function action() {
   if (fade) return;
   if (state === 'prologue') { if (proNear()) startDialog(); return; }
-  if (state === 'seasons') { fadeTo(startWedding); return; }
+  if (state === 'seasons') { fadeTo(seas.next); return; }
   if (!dialogActive() || dlg.phase === 'emote') return;
   const c = dlg.steps[dlg.i];
   if (c.choice) { choose(dlg.sel); return; }
   if (dlg.chars < dlg.arr.length) { dlg.chars = dlg.arr.length; return; }
+  if (c.sadPark) { fadeTo(startPark); return; }
+  if (c.end === 'yes_park') { finishParkProposalYes(); return; }
   if (c.sadWedding) { fadeTo(startWedding); return; }
   if (c.end === 'yes_wedding') { startWeddingKiss(); return; }
   if (c.sadProposal) { fadeTo(() => startLevel(2)); return; }
@@ -1024,6 +1056,12 @@ function updateDialog() {
   const c = dlg.steps[dlg.i];
   if (c.text && dlg.chars < dlg.arr.length) {
     dlg.chars = Math.min(dlg.arr.length, dlg.chars + 0.8);
+  } else if (c.sadPark) {
+    dlg.auto++;
+    if (dlg.auto > 200 && !fade) fadeTo(startPark);
+  } else if (c.end === 'yes_park') {
+    dlg.auto++;
+    if (dlg.auto > 130 && !fade) finishParkProposalYes();
   } else if (c.sadWedding) {
     dlg.auto++;
     if (dlg.auto > 220 && !fade) fadeTo(startWedding);
@@ -1690,12 +1728,14 @@ const SEASONS = [
 const SEG = 150;           // duração de cada estação (frames)
 let seas = null;
 
-function startSeasons() {
+// parte 1: depois do Apê (vai para o parque) • parte 2: depois do pedido na roda gigante (vai para o casamento)
+function startSeasons(part = 1) {
   gameBgm.stop();
   bgm.stop();
   romanceBgm.start();
   resetGame(2);
-  seas = { i: 0, t: 0, scroll: 0, parts: [], total: Math.max(3, CONFIG.anosJuntos) * 4 };
+  seas = { i: 0, t: 0, scroll: 0, parts: [], total: CONFIG.estacoesPorCaminhada, part,
+    offset: part === 2 ? CONFIG.estacoesPorCaminhada : 0, next: part === 2 ? startWedding : startPark };
   state = 'seasons'; dlg = null; cut = null; hideOverlays();
 }
 
@@ -1704,9 +1744,9 @@ function updateSeasons() {
   const s = seas;
   s.t++; s.scroll += 1.7;
   if (s.t >= SEG && s.i < s.total) { s.i++; s.t = 0; }
-  if (s.i >= s.total && s.t > 210 && !fade) fadeTo(startWedding);
+  if (s.i >= s.total && s.t > 210 && !fade) fadeTo(s.next);
 
-  const kind = SEASONS[s.i % 4].part;
+  const kind = SEASONS[(s.offset + s.i) % 4].part;
   const rate = kind === 'snow' ? 3 : kind === 'butterfly' ? 45 : 8;
   if (tick % rate === 0) {
     const pal = kind === 'leaf' ? SEASONS[2].leaves : kind === 'petal' ? ['#f7a8c4', '#ffd1e0', '#ffffff'] : ['#ffd23f', '#ff8fab', '#8ec5ff'];
@@ -1867,12 +1907,12 @@ function drawSeasonPart(q) {
 }
 
 function drawSeasons() {
-  const s = seas, k = s.i % 4;
+  const s = seas, k = (s.offset + s.i) % 4;
   drawSeasonBG(k, s.scroll);
   const fl = 40;
   if (s.i < s.total && s.t > SEG - fl) {
     ctx.globalAlpha = (s.t - (SEG - fl)) / fl;
-    drawSeasonBG((s.i + 1) % 4, s.scroll);
+    drawSeasonBG((s.offset + s.i + 1) % 4, s.scroll);
     ctx.globalAlpha = 1;
   }
   for (const q of s.parts) drawSeasonPart(q);
@@ -1892,7 +1932,7 @@ function drawSeasons() {
 
   // legenda
   if (s.i < s.total) {
-    const year = Math.floor(s.i / 4) + 1;
+    const year = Math.floor((s.offset + s.i) / 4) + 1;
     const a = Math.max(0, Math.min(1, s.t / 25, (SEG - s.t) / 25));
     ctx.globalAlpha = a;
     ctx.fillStyle = 'rgba(0,0,0,.42)'; rr(W / 2 - 190, 28, 380, 88, 24); ctx.fill();
@@ -1911,12 +1951,713 @@ function drawSeasons() {
     if (s.t > 70) {
       ctx.globalAlpha = Math.min(1, (s.t - 70) / 30);
       ctx.fillStyle = '#ffe3a3'; ctx.font = 'bold 32px Trebuchet MS, ' + EMOJI_FONT;
-      ctx.fillText(CONFIG.textoGrandeDia, W / 2, H / 2 + 12);
+      ctx.fillText(s.part === 2 ? CONFIG.textoGrandeDia : CONFIG.textoParque, W / 2, H / 2 + 12);
     }
     ctx.globalAlpha = 1;
   }
   ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '14px Trebuchet MS, ' + EMOJI_FONT; ctx.textAlign = 'right';
   ctx.fillText(isTouch ? 'Toque para pular ⏭' : 'E para pular ⏭', W - 18, H - 14);
+}
+
+/* ============================================================
+   FASE 3: PASSEIO NO PARQUE + RODA GIGANTE
+   ============================================================ */
+const PARK_W = 4700, PARK_STOP = 4205, PARK_ERICK_X = 4270;
+const WHEEL_X = 4420, WHEEL_CY = GROUND - 250, WHEEL_R = 170, WHEEL_N = 8;
+const PARK_TICKETS = 10, RIDE_UP = 420;
+const CABIN_COLORS = ['#ff6b9d', '#ffb347', '#6bc5ff', '#b983ff', '#7dd87d', '#ffd23f', '#ff7f50', '#4fd1c5'];
+let park = null;
+
+function makeParkObstacles() {
+  const bench = x => ({ x, y: GROUND - 30, w: 80, h: 30, kind: 'bench', solid: true });
+  const hedge = x => ({ x, y: GROUND - 40, w: 70, h: 40, kind: 'hedge', solid: true });
+  const fountain = x => ({ x, y: GROUND - 44, w: 120, h: 44, kind: 'fountain', solid: true });
+  const awning = (x, y, label) => ({ x, y, w: 150, h: 16, kind: 'awning', solid: false, label });
+  return [
+    bench(480), awning(630, GROUND - 115, 'PIPOCA 🍿'), hedge(900), bench(1250),
+    fountain(1600), hedge(1950), awning(2130, GROUND - 115, 'ALGODÃO DOCE'), bench(2450),
+    hedge(2780), awning(2880, GROUND - 120, 'SORVETE 🍦'), fountain(3150), bench(3550),
+    awning(3730, GROUND - 115, 'CHURROS'), hedge(3980),
+  ];
+}
+
+function makeParkEnemies() {
+  const list = [];
+  const pigeon = (x, a, b, speed) => list.push({ type: 'pigeon', x, y: GROUND - 24, w: 30, h: 24, dir: -1, speed, range: [a, b], alive: true, squash: 0, phase: Math.random() * 6 });
+  pigeon(700, 580, 880, 1.2); pigeon(1350, 1340, 1590, 1.3); pigeon(2050, 2030, 2440, 1.4);
+  pigeon(2600, 2540, 2770, 1.45); pigeon(3300, 3280, 3540, 1.5); pigeon(3700, 3640, 3970, 1.55);
+
+  const bee = (x, baseY, a, b, speed, amp = 30) => list.push({ type: 'bee', x, y: baseY, baseY, amp, w: 26, h: 22, dir: 1, speed, range: [a, b], alive: true, squash: 0, phase: Math.random() * 6 });
+  bee(1000, GROUND - 150, 900, 1200, 1.6); bee(1900, GROUND - 175, 1780, 2100, 1.7);
+  bee(2500, GROUND - 160, 2380, 2700, 1.8); bee(3450, GROUND - 165, 3300, 3620, 1.9);
+
+  const balloon = (x, baseY, a, b, color) => list.push({ type: 'balloon', x, y: baseY, baseY, amp: 18, w: 30, h: 40, dir: 1, speed: 0.6, range: [a, b], alive: true, squash: 0, phase: Math.random() * 6, color });
+  balloon(1680, GROUND - 205, 1640, 1820, '#ff4d6d'); balloon(2690, GROUND - 215, 2640, 2820, '#6bc5ff');
+  balloon(3880, GROUND - 210, 3840, 4000, '#ffd23f');
+
+  [820, 1480, 2330, 3460, 4110].forEach(x => list.push({ type: 'poop', hazard: true, x, y: GROUND - 18, w: 28, h: 18, dir: 1, alive: true, squash: 0, phase: Math.random() * 6 }));
+  return list;
+}
+
+function startPark() {
+  bgm.stop();
+  romanceBgm.stop();
+  hideOverlays();
+  resetGame(1);
+  currentLevel = 4;
+  park = {
+    phase: 'walk', t: 0, theta: 0, inCabin: false, kiss: false, cardShown: false,
+    erickX: PARK_ERICK_X, erickAnim: 0, erickFace: -1, blockedNotice: false,
+    obstacles: makeParkObstacles(),
+    enemies: makeParkEnemies(),
+    tickets: [[300, 80], [700, 150], [1060, 90], [1450, 140], [1800, 85], [2200, 150], [2600, 90], [2950, 160], [3350, 85], [3800, 150]]
+      .map(([x, dy], i) => ({ x, y: GROUND - dy, got: false, phase: i * 0.8 })),
+    count: 0,
+  };
+  state = 'park'; dlg = null; cut = null;
+  gameBgm.start();
+}
+
+function startParkProposalDialog() {
+  dlg = {
+    steps: [{ who: 'boy', text: CONFIG.parquePedido }, { choice: true }],
+    i: 0, chars: 0, arr: [], sel: 0, phase: 'talk', timer: 0, auto: 0, who: 'boy',
+    isParkProposal: true
+  };
+  setStep();
+}
+
+function finishParkProposalYes() {
+  dlg = null;
+  park.phase = 'celebrate'; park.pt = 0;
+  park.kneel = false; park.boxOpen = 0; park.kiss = true;
+  sfx.bells();
+  const c = cabinPivot(0);
+  burst(c.x, c.y + 40, 'heart');
+}
+
+function cabinPivot(i) {
+  const a = Math.PI / 2 + i * (Math.PI * 2 / WHEEL_N) + park.theta;
+  return { x: WHEEL_X + Math.cos(a) * WHEEL_R, y: WHEEL_CY + Math.sin(a) * WHEEL_R };
+}
+
+function updatePark() {
+  const p = player;
+  if (toastT > 0) toastT--;
+  if (dlg) updateDialog(); else tick++;
+  const P = park;
+
+  if (P.phase === 'walk') {
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    p.vx += (dir * 3.7 - p.vx) * 0.22;
+    if (dir) p.face = dir;
+
+    const prevX = p.x;
+    p.x = Math.max(10, Math.min(PARK_STOP, p.x + p.vx));
+    for (const pl of P.obstacles) {
+      if (!pl.solid) continue;
+      const left = pl.x + 6, right = pl.x + pl.w - 6, top = pl.y + 4;
+      if (p.y + p.h > top + 4 && p.y < pl.y + pl.h) {
+        if (p.vx > 0 && prevX + p.w <= left + 2 && p.x + p.w > left) { p.x = left - p.w; p.vx = 0; }
+        else if (p.vx < 0 && prevX >= right - 2 && p.x < right) { p.x = right; p.vx = 0; }
+      }
+    }
+
+    if (input.jump && !p.wasJump) p.buffer = 9;
+    p.wasJump = input.jump;
+    if (p.buffer > 0) p.buffer--;
+    if (p.coyote > 0) p.coyote--;
+    if (p.buffer > 0 && p.coyote > 0) { p.vy = -13.3; p.buffer = 0; p.coyote = 0; p.onGround = false; sfx.jump(); }
+    if (!input.jump && p.vy < -4.5) p.vy = -4.5;
+
+    p.vy = Math.min(p.vy + 0.62, 14);
+    const prevBottom = p.y + p.h;
+    p.y += p.vy;
+    p.onGround = false;
+    if (p.vy >= 0) {
+      if (p.y + p.h >= GROUND) { p.y = GROUND - p.h; p.vy = 0; p.onGround = true; }
+      else {
+        for (const pl of P.obstacles) {
+          const left = pl.x + 5, right = pl.x + pl.w - 5, top = pl.y + 4;
+          if (p.x + p.w > left && p.x < right && prevBottom <= top + 8 && p.y + p.h >= top) {
+            p.y = top - p.h; p.vy = 0; p.onGround = true; break;
+          }
+        }
+      }
+    }
+    if (p.onGround) p.coyote = 7;
+    if (p.inv > 0) p.inv--;
+    p.anim += Math.abs(p.vx) * 0.12;
+
+    // Ingressos da roda gigante
+    for (const tk of P.tickets) {
+      if (tk.got) continue;
+      if (Math.abs(p.x + p.w / 2 - tk.x) < 25 && Math.abs(p.y + p.h / 2 - tk.y) < 38) {
+        tk.got = true; P.count++; sfx.ring(); burst(tk.x, tk.y, 'star');
+        say(P.count >= PARK_TICKETS ? 'Todos os ingressos! Corre pra roda gigante! 🎡' : `${P.count} / ${PARK_TICKETS} ingressos 🎟️`, P.count >= PARK_TICKETS ? 200 : 90);
+      }
+    }
+
+    for (const e of P.enemies) {
+      if (!e.alive) { if (e.squash > 0) e.squash--; continue; }
+      const prevEX = e.x;
+      if (e.type === 'pigeon') {
+        e.x += e.dir * e.speed;
+        if (e.x < e.range[0]) e.dir = 1;
+        if (e.x + e.w > e.range[1]) e.dir = -1;
+        for (const o of P.obstacles) {
+          if (!o.solid) continue;
+          if (!(e.y + e.h > o.y + 2 && e.y < o.y + o.h)) continue;
+          const inside = e.x + e.w > o.x && e.x < o.x + o.w;
+          if ((prevEX + e.w <= o.x && e.x + e.w > o.x) || (inside && e.dir > 0)) { e.x = o.x - e.w; e.dir = -1; }
+          else if ((prevEX >= o.x + o.w && e.x < o.x + o.w) || (inside && e.dir < 0)) { e.x = o.x + o.w; e.dir = 1; }
+        }
+      } else if (e.type === 'bee' || e.type === 'balloon') {
+        e.x += e.dir * e.speed;
+        if (e.x < e.range[0]) e.dir = 1;
+        if (e.x + e.w > e.range[1]) e.dir = -1;
+        e.y = e.baseY + Math.sin(tick * (e.type === 'bee' ? 0.07 : 0.035) + e.phase) * e.amp;
+      }
+
+      if (overlap(p, e)) {
+        if (e.hazard) { if (p.inv <= 0) loseLife('hit'); if (state !== 'park') return; continue; }
+        const stomp = p.vy > 0 && prevBottom <= e.y + e.h * 0.55;
+        if (stomp) {
+          e.alive = false; e.squash = e.type === 'balloon' ? 0 : 22;
+          p.vy = input.jump ? -12.5 : -8.5;
+          if (e.type === 'balloon') { beep(1200, 0.07, 'square', 0.06, -900); burst(e.x + e.w / 2, e.y + 16, 'heart'); }
+          else { sfx.stomp(); burst(e.x + e.w / 2, e.y + e.h / 2, 'star'); }
+        } else if (p.inv <= 0) {
+          loseLife('hit');
+          if (state !== 'park') return;
+        }
+      }
+    }
+
+    if (p.x < PARK_STOP - 30) P.blockedNotice = false;
+    if (p.x >= PARK_STOP - 0.5 && p.onGround) {
+      if (P.count >= PARK_TICKETS) {
+        P.phase = 'meet'; P.t = 0; P.enemies = []; p.vx = 0; p.inv = 0;
+        gameBgm.stop(); romanceBgm.start(); sfx.heart();
+      } else {
+        p.x = PARK_STOP; p.vx = 0;
+        if (!P.blockedNotice) { say(`Faltam ${PARK_TICKETS - P.count} ingressos para a roda gigante 🎟️`, 220); P.blockedNotice = true; }
+      }
+    }
+  } else if (P.phase === 'meet') {
+    P.t++;
+    p.y = GROUND - p.h; p.onGround = true; p.vy = 0;
+    const target = P.erickX - 30, cx = p.x + p.w / 2;
+    if (Math.abs(target - cx) > 1) {
+      const s = Math.sign(target - cx) * Math.min(1.6, Math.abs(target - cx));
+      p.x += s; p.vx = s; p.face = Math.sign(s); p.anim += 0.22;
+    } else { p.vx = 0; p.face = 1; }
+    if (P.t % 22 === 0) particles.push({ x: P.erickX - 15, y: GROUND - 70, vx: (Math.random() - 0.5) * 0.8, vy: -1.5, life: 60, kind: 'heart', size: 9 + Math.random() * 6 });
+    if (P.t > 270) { P.phase = 'board'; P.t = 0; P.erickFace = 1; }
+  } else if (P.phase === 'board') {
+    P.t++;
+    const gT = WHEEL_X - 13, bT = WHEEL_X + 13;
+    const gx = p.x + p.w / 2;
+    let moving = false;
+    if (Math.abs(gT - gx) > 1) { const s = Math.sign(gT - gx) * Math.min(1.7, Math.abs(gT - gx)); p.x += s; p.vx = s; p.anim += 0.24; moving = true; }
+    else p.vx = 0;
+    if (Math.abs(bT - P.erickX) > 1) { P.erickX += Math.sign(bT - P.erickX) * Math.min(1.7, Math.abs(bT - P.erickX)); P.erickAnim += 0.24; moving = true; }
+    p.face = 1;
+    if (!moving && P.t > 10) { P.phase = 'ride'; P.t = 0; P.inCabin = true; sfx.open(); }
+  } else if (P.phase === 'ride') {
+    P.t++;
+    const u = Math.min(1, P.t / RIDE_UP);
+    P.theta = Math.PI * (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+    const c = cabinPivot(0);
+    if (P.t === RIDE_UP + 20) { P.kiss = true; sfx.win(); }
+    if (P.kiss && P.t % 9 === 0) particles.push({ x: c.x + (Math.random() - 0.5) * 30, y: c.y + 20, vx: (Math.random() - 0.5) * 1.2, vy: -1.4, g: -0.005, life: 80, kind: 'heart', size: 9 + Math.random() * 8 });
+    if (P.kiss && P.t % 40 === 0) burst(WHEEL_X - 300 + Math.random() * 600, 60 + Math.random() * 120, 'star');
+    if (P.t > RIDE_UP + 150) { P.phase = 'propose'; P.pt = 0; P.kiss = false; P.kneel = false; P.boxOpen = 0; P.sad = false; }
+  } else if (P.phase === 'propose') {
+    P.pt++;
+    const c = cabinPivot(0);
+    if (P.pt === 50) { P.kneel = true; sfx.ring(); burst(c.x, c.y + 50, 'star'); startParkProposalDialog(); }
+    if (P.kneel && !P.sad) {
+      P.boxOpen = Math.min(1, (P.pt - 50) / 22);
+      if (P.pt % 14 === 0) particles.push({ x: c.x - 4 + (Math.random() - 0.5) * 16, y: c.y + 42, vx: (Math.random() - 0.5) * 0.6, vy: -1 - Math.random() * 0.6, g: 0, life: 50, kind: Math.random() > 0.45 ? 'star' : 'heart', size: 6 + Math.random() * 5 });
+    }
+  } else if (P.phase === 'toss') {
+    P.pt++;
+    if (P.pt === TOSS.door) sfx.open();
+    if (P.pt === TOSS.push) { sfx.stomp(); const c = cabinPivot(0); burst(c.x - 22, c.y + 50, 'star'); }
+    if (P.pt === TOSS.push + 4) beep(1300, TOSS.fall / 60, 'sine', 0.07, -1100); // assobio da queda
+    if (P.pt === TOSS.land) {
+      beep(90, 0.4, 'sawtooth', 0.12, -50);
+      const g = tossGirlPos();
+      burst(g.x, GROUND - 14, 'star'); burst(g.x - 20, GROUND - 10, 'star'); burst(g.x + 20, GROUND - 10, 'star');
+    }
+    if (P.pt > TOSS.end && !fade) fadeTo(() => { P.phase = 'propose'; P.pt = 0; particles = []; });
+  } else if (P.phase === 'celebrate') {
+    P.pt++;
+    const c = cabinPivot(0);
+    if (P.pt % 8 === 0) particles.push({ x: c.x + (Math.random() - 0.5) * 40, y: c.y + 20, vx: (Math.random() - 0.5) * 1.4, vy: -1.4, g: -0.005, life: 80, kind: 'heart', size: 9 + Math.random() * 8 });
+    if (P.pt % 30 === 0) burst(WHEEL_X - 300 + Math.random() * 600, 60 + Math.random() * 160, 'star');
+    if (P.pt > 260 && !fade) fadeTo(() => startSeasons(2));
+  }
+
+  for (const q of particles) {
+    q.x += q.vx; q.y += q.vy; q.vy += (q.g !== undefined ? q.g : 0.04);
+    if (q.rot !== undefined) q.rot += 0.06;
+    q.life--;
+  }
+  particles = particles.filter(q => q.life > 0 && q.y < H + 20);
+
+  const tgt = P.phase === 'walk' ? p.x + p.w / 2 - W * 0.4 : PARK_W - W;
+  camX += (Math.max(0, Math.min(PARK_W - W, tgt)) - camX) * (P.phase === 'walk' ? 0.14 : 0.05);
+}
+
+/* ---------- "Não" na roda gigante: empurrão de desenho animado ---------- */
+const TOSS = { door: 55, push: 105, fall: 85, land: 190, up: 280, end: 430 };
+
+function tossGirlPos() {
+  const c = cabinPivot(0);
+  const u = Math.max(0, Math.min(1, (park.pt - TOSS.push) / TOSS.fall));
+  const x0 = c.x - 18, y0 = c.y + 55, y1 = GROUND - 12;
+  // pulinho pra fora e depois queda acelerada
+  return { x: x0 - 170 * u, y: y0 + (y1 - y0) * u * u - 60 * Math.sin(Math.PI * u) * (1 - u), u };
+}
+
+// parte de trás: Erick e a Gi dentro da cabine
+function drawTossCabin(px, py) {
+  const t = park.pt, floor = py + 78;
+  const walk = Math.max(0, Math.min(1, (t - TOSS.door - 20) / (TOSS.push - TOSS.door - 20)));
+  const back = Math.max(0, Math.min(1, (t - TOSS.push - 15) / 30));
+  const bx = px + 14 - 26 * walk + 18 * back;
+  drawBoy(bx, floor - 54, -1, 1, false, null);
+  if (walk > 0.5 && back === 0) drawBoyArms(bx, floor - 54, -1, 1);
+  if (t < TOSS.push) drawGirl(px - 18 - 8 * walk, floor - 46, 1, 0, false, false, false);
+}
+
+// porta aberta, Gi voando e falas
+function drawTossFront() {
+  const t = park.pt, c = cabinPivot(0), px = c.x - camX, floor = c.y + 78;
+  const open = Math.max(0, Math.min(1, (t - TOSS.door) / 18));
+  if (open > 0) {
+    const w = 4 + 24 * open;
+    ctx.fillStyle = '#ff4d8d'; rr(px - 40 - w, c.y + 20, w, 58, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(205,235,255,.85)'; ctx.fillRect(px - 40 - w + 2, c.y + 25, Math.max(0, w - 4), 24);
+  }
+  const g = tossGirlPos(), gx = g.x - camX;
+  if (t >= TOSS.push && t < TOSS.up) {
+    const rot = t < TOSS.land ? -g.u * (Math.PI * 4 + Math.PI / 2) : -Math.PI / 2;
+    ctx.save(); ctx.translate(gx, g.y); ctx.rotate(rot);
+    drawGirl(0, -23, 1, t < TOSS.land ? Math.sin(t * 0.8) * 6 : 0, t < TOSS.land, false, false);
+    ctx.restore();
+  } else if (t >= TOSS.up) {
+    drawGirl(gx, GROUND - 46, 1, 0, false, false, false);
+  }
+  if (t >= TOSS.land && t < TOSS.end) {
+    // estrelinhas girando na cabeça
+    const hx = t < TOSS.up ? gx - 12 : gx, hy = t < TOSS.up ? GROUND - 38 : GROUND - 56;
+    ctx.font = '15px ' + EMOJI_FONT; ctx.textAlign = 'center';
+    for (let k = 0; k < 3; k++) {
+      const a = t * 0.12 + k * Math.PI * 2 / 3;
+      ctx.fillText('⭐', hx + Math.cos(a) * 22, hy + Math.sin(a) * 7);
+    }
+  }
+  if (t >= TOSS.land && t < TOSS.land + 55) {
+    ctx.font = 'bold 40px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#3a2340'; ctx.fillStyle = '#ffe066';
+    ctx.strokeText('POF! 💥', gx, GROUND - 70); ctx.fillText('POF! 💥', gx, GROUND - 70);
+  }
+  if (t > 8 && t < TOSS.door + 30) drawSpeechBubble(px + 14, floor - 60, CONFIG.parquePedidoNao);
+  if (t > TOSS.push + 8 && t < TOSS.land) drawSpeechBubble(gx, g.y - 24, CONFIG.parqueGrito);
+  if (t > TOSS.up && t < TOSS.end) drawSpeechBubble(gx, GROUND - 74, CONFIG.parqueQueda);
+  if (t > TOSS.up + 60) drawSpeechBubble(px, c.y + 14, CONFIG.parqueDeNovo);
+}
+
+/* ---------- desenho do parque ---------- */
+function drawParkBG(sunset) {
+  let g = ctx.createLinearGradient(0, 0, 0, GROUND);
+  g.addColorStop(0, '#5cc0ff'); g.addColorStop(1, '#d8f1ff');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (sunset > 0) {
+    ctx.globalAlpha = sunset;
+    g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, '#5b3a8c'); g.addColorStop(0.45, '#f2708a'); g.addColorStop(1, '#ffc27a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+  // sol (desce durante o pôr do sol)
+  const sunY = 95 + sunset * 230;
+  ctx.fillStyle = sunset > 0.3 ? '#ffb35c' : '#fff3a0';
+  ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 50;
+  ctx.beginPath(); ctx.arc(190, sunY, 42, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+
+  ctx.fillStyle = sunset > 0.5 ? 'rgba(255,214,220,.75)' : 'rgba(255,255,255,.8)';
+  for (let i = 0; i < 6; i++) {
+    const span = W + 300;
+    const cx = (((i * 290 - camX * 0.12 + tick * 0.15) % span) + span) % span - 150, cy = 55 + (i % 3) * 38;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 58, 17, 0, 0, 7); ctx.ellipse(cx - 30, cy + 6, 34, 13, 0, 0, 7); ctx.ellipse(cx + 28, cy - 7, 32, 15, 0, 0, 7);
+    ctx.fill();
+  }
+  // morros
+  [[0.2, 335, 26, '#9fd68a'], [0.4, 388, 18, '#7cc35a']].forEach(([par, base, amp, col]) => {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, GROUND);
+    for (let x = 0; x <= W; x += 10) { const u = x + camX * par; ctx.lineTo(x, base + Math.sin(u * 0.006) * amp + Math.sin(u * 0.014) * amp * 0.4); }
+    ctx.lineTo(W, GROUND); ctx.closePath(); ctx.fill();
+  });
+  if (sunset > 0) { ctx.fillStyle = `rgba(90,40,90,${sunset * 0.25})`; ctx.fillRect(0, 300, W, GROUND - 300); }
+  // barracas coloridas ao fundo
+  const tp = 0.45, tsp = 420;
+  for (let i = -1; i <= Math.ceil(W / tsp) + 1; i++) {
+    const wi = Math.floor(camX * tp / tsp) + i;
+    const x = wi * tsp - camX * tp + 120;
+    const c1 = CABIN_COLORS[((wi % 8) + 8) % 8];
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 34, GROUND - 120, 68, 60);
+    ctx.fillStyle = c1;
+    for (let s = 0; s < 4; s++) ctx.fillRect(x - 34 + s * 17, GROUND - 120, 8.5, 60);
+    ctx.beginPath(); ctx.moveTo(x - 42, GROUND - 120); ctx.lineTo(x, GROUND - 160); ctx.lineTo(x + 42, GROUND - 120); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, GROUND - 176, 2, 18);
+    ctx.fillStyle = c1; ctx.beginPath(); ctx.moveTo(x + 1, GROUND - 176); ctx.lineTo(x + 14, GROUND - 171); ctx.lineTo(x + 1, GROUND - 166); ctx.fill();
+  }
+  // árvores
+  const ap = 0.75, asp = 260;
+  for (let i = -1; i <= Math.ceil(W / asp) + 1; i++) {
+    const wi = Math.floor(camX * ap / asp) + i;
+    drawSeasonTree(wi * asp - camX * ap + 40, GROUND - 10, 1, wi + 300);
+  }
+  // postes com bandeirinhas
+  const lp = 520;
+  const first = Math.floor(camX / lp) - 1;
+  for (let i = first; i <= first + Math.ceil(W / lp) + 2; i++) {
+    const lx = i * lp + 260 - camX;
+    if (i * lp + 260 > PARK_W - 520) continue;
+    drawLampPost(lx, 1);
+    const nx = lx + lp;
+    ctx.strokeStyle = 'rgba(80,60,60,.6)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(lx, GROUND - 138);
+    ctx.quadraticCurveTo(lx + lp / 2, GROUND - 100, nx, GROUND - 138); ctx.stroke();
+    for (let f = 1; f < 14; f++) {
+      const t = f / 14, fx = lx + lp * t, fy = GROUND - 138 + 2 * t * (1 - t) * 38;
+      ctx.fillStyle = CABIN_COLORS[f % 8];
+      ctx.beginPath(); ctx.moveTo(fx - 7, fy); ctx.lineTo(fx + 7, fy); ctx.lineTo(fx, fy + 13); ctx.closePath(); ctx.fill();
+    }
+  }
+  // chão: grama + caminho de pedrinhas
+  ctx.fillStyle = '#5fb04a'; ctx.fillRect(0, GROUND - 8, W, H - GROUND + 8);
+  ctx.fillStyle = '#e3cfa8'; ctx.fillRect(0, GROUND, W, 26);
+  ctx.fillStyle = 'rgba(0,0,0,.08)';
+  for (let x = -(camX % 40); x < W; x += 40) ctx.fillRect(x, GROUND, 2, 26);
+  ctx.fillRect(0, GROUND + 26, W, 3);
+  for (let i = 0; i < 40; i++) {
+    const span = W + 40, x = (((i * 61 - camX) % span) + span) % span - 20, y = GROUND + 36 + rnd(i) * 30;
+    if (i % 3 === 0) { ctx.fillStyle = ['#ff8fab', '#ffd23f', '#ffffff'][(i / 3) % 3]; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = '#3f8f35'; ctx.fillRect(x, y - 6, 2, 7); ctx.fillRect(x + 4, y - 4, 2, 5); }
+  }
+  if (sunset > 0) { ctx.fillStyle = `rgba(120,50,90,${sunset * 0.18})`; ctx.fillRect(0, GROUND - 8, W, H); }
+}
+
+function drawParkObstacles() {
+  for (const o of park.obstacles) {
+    const x = o.x - camX;
+    if (x > W + 40 || x + o.w < -40) continue;
+    if (o.kind === 'bench') {
+      drawBench(x + o.w / 2, 1);
+    } else if (o.kind === 'hedge') {
+      ctx.fillStyle = '#2f7d3e';
+      rr(x, o.y + 8, o.w, o.h - 8, 12); ctx.fill();
+      ctx.fillStyle = '#3fa456';
+      [[14, 14, 16], [35, 9, 18], [56, 14, 15]].forEach(([dx, dy, r]) => { ctx.beginPath(); ctx.arc(x + dx, o.y + dy, r, 0, 7); ctx.fill(); });
+      ctx.fillStyle = '#ff8fab';
+      [[12, 10], [30, 4], [50, 12], [22, 24], [58, 26]].forEach(([dx, dy]) => { ctx.beginPath(); ctx.arc(x + dx, o.y + dy, 2.6, 0, 7); ctx.fill(); });
+    } else if (o.kind === 'fountain') {
+      ctx.fillStyle = '#b9c2cc'; rr(x, o.y + 10, o.w, o.h - 10, 8); ctx.fill();
+      ctx.fillStyle = '#d5dde5'; rr(x - 4, o.y + 4, o.w + 8, 10, 5); ctx.fill();
+      ctx.fillStyle = '#6bc5ff'; rr(x + 6, o.y + 6, o.w - 12, 6, 3); ctx.fill();
+      ctx.fillStyle = '#b9c2cc'; ctx.fillRect(x + o.w / 2 - 5, o.y - 26, 10, 30);
+      ctx.fillStyle = '#d5dde5'; ctx.beginPath(); ctx.ellipse(x + o.w / 2, o.y - 26, 18, 5, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(140,210,255,.85)'; ctx.lineWidth = 2;
+      for (let j = -2; j <= 2; j++) {
+        const sp = j * 9 + Math.sin(tick * 0.2 + j) * 2;
+        ctx.beginPath(); ctx.moveTo(x + o.w / 2, o.y - 30);
+        ctx.quadraticCurveTo(x + o.w / 2 + sp * 1.5, o.y - 58, x + o.w / 2 + sp * 3, o.y + 6); ctx.stroke();
+      }
+    } else if (o.kind === 'awning') {
+      ctx.fillStyle = '#7a5a3a';
+      ctx.fillRect(x + 10, o.y + 12, 6, GROUND - o.y - 12); ctx.fillRect(x + o.w - 16, o.y + 12, 6, GROUND - o.y - 12);
+      ctx.fillStyle = '#fff7e6'; ctx.fillRect(x + 16, GROUND - 46, o.w - 32, 46);
+      ctx.fillStyle = '#c98a3a'; ctx.fillRect(x + 16, GROUND - 50, o.w - 32, 6);
+      ctx.fillStyle = '#5a3a22'; ctx.font = 'bold 11px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(o.label, x + o.w / 2, GROUND - 22);
+      for (let s = 0; s < 10; s++) {
+        ctx.fillStyle = s % 2 ? '#ffffff' : '#ff5d73';
+        ctx.fillRect(x + s * 15, o.y, 15, 14);
+        ctx.beginPath(); ctx.arc(x + s * 15 + 7.5, o.y + 14, 7.5, 0, Math.PI); ctx.fill();
+      }
+    }
+  }
+}
+
+function drawParkTicket(x, y, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 12;
+  ctx.fillStyle = '#ffb347'; rr(-15, -10, 30, 20, 3); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff3d6';
+  ctx.beginPath(); ctx.arc(-15, 0, 4, -Math.PI / 2, Math.PI / 2); ctx.arc(15, 0, 4, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+  ctx.strokeStyle = '#c9491f'; ctx.setLineDash([2, 2]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(6, -9); ctx.lineTo(6, 9); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#ff3d63'; heartPath(-4, -5, 10); ctx.fill();
+  ctx.restore();
+}
+
+function drawParkEnemy(e) {
+  const x = e.x - camX;
+  if (x > W + 60 || x + e.w < -60) return;
+  if (!e.alive) {
+    if (e.squash > 0 && e.type !== 'balloon') {
+      ctx.globalAlpha = e.squash / 22; ctx.fillStyle = e.type === 'bee' ? '#ffd23f' : '#9aa3ad';
+      ctx.beginPath(); ctx.ellipse(x + e.w / 2, GROUND - 3, e.w / 2, 4, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    return;
+  }
+  if (e.type === 'pigeon') {
+    const peck = Math.max(0, Math.sin(tick * 0.15 + e.phase)) * 3;
+    ctx.save(); ctx.translate(x + e.w / 2, e.y); ctx.scale(-e.dir, 1);
+    ctx.fillStyle = '#e88a3a'; ctx.fillRect(-5, 20, 2, 4); ctx.fillRect(3, 20, 2, 4);
+    ctx.fillStyle = '#8d97a3'; ctx.beginPath(); ctx.ellipse(2, 13, 14, 9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6d7783'; ctx.beginPath(); ctx.ellipse(6, 12, 8, 5, 0.3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5f8f8a'; ctx.beginPath(); ctx.arc(-9, 6 + peck, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-11, 5 + peck, 2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-11.5, 5 + peck, 1, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e8a23a'; ctx.beginPath(); ctx.moveTo(-14, 6 + peck); ctx.lineTo(-19, 8 + peck); ctx.lineTo(-14, 9 + peck); ctx.fill();
+    ctx.restore();
+  } else if (e.type === 'bee') {
+    const cx = x + e.w / 2, cy = e.y + e.h / 2, f = Math.abs(Math.sin(tick * 0.6));
+    ctx.fillStyle = 'rgba(220,240,255,.85)';
+    ctx.beginPath(); ctx.ellipse(cx - 3, cy - 9, 6, 9 * f + 2, -0.4, 0, 7); ctx.ellipse(cx + 4, cy - 9, 6, 9 * f + 2, 0.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.ellipse(cx, cy, 12, 9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2c2c34'; ctx.fillRect(cx - 3, cy - 8, 3, 16); ctx.fillRect(cx + 4, cy - 8, 3, 16);
+    ctx.beginPath(); ctx.moveTo(cx - e.dir * 12, cy); ctx.lineTo(cx - e.dir * 17, cy + 1); ctx.lineTo(cx - e.dir * 12, cy + 3); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + e.dir * 8, cy - 2, 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(cx + e.dir * 8.6, cy - 2, 1.3, 0, 7); ctx.fill();
+  } else if (e.type === 'balloon') {
+    const cx = x + e.w / 2;
+    ctx.strokeStyle = 'rgba(60,60,60,.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx, e.y + 34); ctx.quadraticCurveTo(cx + Math.sin(tick * 0.08) * 6, e.y + 50, cx, e.y + 64); ctx.stroke();
+    ctx.fillStyle = e.color; ctx.beginPath(); ctx.ellipse(cx, e.y + 16, 15, 18, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 4, e.y + 36); ctx.lineTo(cx + 4, e.y + 36); ctx.lineTo(cx, e.y + 32); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(cx - 6, e.y + 9, 4, 6, -0.4, 0, 7); ctx.fill();
+  } else if (e.type === 'poop') {
+    const cx = x + e.w / 2, b = GROUND;
+    ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(cx, b, 17, 3.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7a4a22';
+    ctx.beginPath(); ctx.ellipse(cx, b - 4, 15, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a5a2c';
+    ctx.beginPath(); ctx.ellipse(cx, b - 10, 11, 5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#9a6634';
+    ctx.beginPath(); ctx.ellipse(cx + 1, b - 15, 6.5, 4, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 2, b - 17); ctx.quadraticCurveTo(cx + 5, b - 22, cx + 3, b - 25); ctx.quadraticCurveTo(cx + 7, b - 19, cx + 5, b - 16); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.ellipse(cx - 5, b - 6, 4, 1.4, -0.2, 0, 7); ctx.ellipse(cx - 3, b - 11, 3, 1.2, -0.2, 0, 7); ctx.fill();
+    // mosquinhas
+    ctx.fillStyle = '#222';
+    for (let k = 0; k < 2; k++) {
+      const a = tick * 0.12 + e.phase + k * 3;
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 14, b - 30 + Math.sin(a * 1.7) * 6, 1.6, 0, 7); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(120,140,60,.55)'; ctx.lineWidth = 1.4;
+    for (let k = -1; k <= 1; k += 2) {
+      ctx.beginPath(); ctx.moveTo(cx + k * 6, b - 26);
+      ctx.quadraticCurveTo(cx + k * 9, b - 31 - Math.sin(tick * 0.1) * 2, cx + k * 6, b - 37); ctx.stroke();
+    }
+  }
+}
+
+function drawCabinShell(px, py, color, front, couple) {
+  const x = px - 40, roofY = py + 8, top = py + 16, floor = py + 78;
+  if (!front) {
+    ctx.strokeStyle = '#d9d9e3'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, roofY); ctx.stroke();
+    ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(px, py, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(px, top, 42, 10, 0, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - 2, top - 2, 84, 6);
+    ctx.fillStyle = 'rgba(205,235,255,.55)'; ctx.fillRect(x, top + 4, 80, floor - top - 4);
+    ctx.fillStyle = color; ctx.fillRect(x, top + 4, 5, floor - top - 4); ctx.fillRect(x + 75, top + 4, 5, floor - top - 4);
+  } else {
+    ctx.fillStyle = color; rr(x - 2, floor - 26, 84, 28, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x + 4, floor - 22, 72, 3);
+    if (couple) { ctx.fillStyle = '#fff'; heartPath(px, floor - 19, 13); ctx.fill(); }
+  }
+}
+
+function drawFerrisWheel() {
+  const P = park, wx = WHEEL_X - camX, cy = WHEEL_CY;
+  if (wx < -260 || wx > W + 260) return;
+  // aro + raios
+  ctx.strokeStyle = '#f4f4fa'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(wx, cy, WHEEL_R, 0, 7); ctx.stroke();
+  ctx.strokeStyle = '#ff8fab'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(wx, cy, WHEEL_R - 14, 0, 7); ctx.stroke();
+  ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = 2.5;
+  for (let i = 0; i < WHEEL_N * 2; i++) {
+    const a = i * Math.PI / WHEEL_N + P.theta;
+    ctx.beginPath(); ctx.moveTo(wx, cy); ctx.lineTo(wx + Math.cos(a) * WHEEL_R, cy + Math.sin(a) * WHEEL_R); ctx.stroke();
+  }
+  // luzinhas
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16 + P.theta;
+    const on = (Math.floor(tick / 10) + i) % 3 !== 0;
+    ctx.fillStyle = on ? ['#ffe066', '#ff6b9d', '#6be5ff'][i % 3] : 'rgba(255,255,255,.5)';
+    if (on) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8; }
+    ctx.beginPath(); ctx.arc(wx + Math.cos(a) * WHEEL_R, cy + Math.sin(a) * WHEEL_R, 3, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  // estrutura (pés)
+  ctx.strokeStyle = '#d0d4de'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(wx, cy); ctx.lineTo(wx - 135, GROUND); ctx.moveTo(wx, cy); ctx.lineTo(wx + 135, GROUND); ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(wx - 82, cy + 152); ctx.lineTo(wx + 82, cy + 152); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#ff6b9d'; ctx.beginPath(); ctx.arc(wx, cy, 14, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; heartPath(wx, cy - 6, 12); ctx.fill();
+  // plataforma de embarque
+  ctx.fillStyle = '#c98a3a'; ctx.fillRect(wx - 60, GROUND - 4, 120, 6);
+  // placa
+  ctx.fillStyle = '#7a5a3a'; ctx.fillRect(wx - 263, GROUND - 80, 6, 80);
+  ctx.fillStyle = '#2b1042'; rr(wx - 315, GROUND - 120, 110, 40, 8); ctx.fill();
+  ctx.fillStyle = '#ffe3a3'; ctx.font = 'bold 14px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('RODA GIGANTE', wx - 260, GROUND - 103); ctx.fillText('🎡💕', wx - 260, GROUND - 87);
+
+  // cabines
+  for (let i = 0; i < WHEEL_N; i++) {
+    const c = cabinPivot(i), px = c.x - camX, py = c.y;
+    const couple = i === 0;
+    drawCabinShell(px, py, couple ? '#ff4d8d' : CABIN_COLORS[i], false, couple);
+    if (couple && P.inCabin) {
+      const floor = py + 78, k = P.kiss;
+      if (P.phase === 'toss') {
+        drawTossCabin(px, py);
+      } else if (P.kneel) {
+        drawKneelingBoy(px + 16, floor, -1, 1, P.boxOpen, false);
+        drawGirl(px - 18, floor - 46, 1, 0, false, false, false);
+      } else if (P.sad) {
+        drawBoy(px + 14, floor - 54 + Math.sin(tick * 0.9) * 0.6, -1, 1, false, 'sad');
+        drawGirl(px - 16, floor - 46, 1, 0, false, false, false);
+      } else {
+        const gx = px + (k ? -8 : -13), bx = px + (k ? 8 : 13);
+        drawBoy(bx, floor - 54, -1, 1, k, k ? 'kiss' : null);
+        if (k) drawBoyArms(bx, floor - 54, -1, 1);
+        drawGirl(gx, floor - 46, 1, 0, false, false, k);
+      }
+    }
+    drawCabinShell(px, py, couple ? '#ff4d8d' : CABIN_COLORS[i], true, couple);
+  }
+}
+
+function drawSpeechBubble(x, y, text) {
+  ctx.font = 'bold 15px "Trebuchet MS", system-ui, sans-serif';
+  const lines = wrapText(text, 230);
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 26, h = lines.length * 20 + 16;
+  const bx = Math.max(10, Math.min(W - w - 10, x - w / 2)), by = y - h - 14;
+  ctx.fillStyle = 'rgba(255,255,255,.95)'; rr(bx, by, w, h, 12); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 8, by + h); ctx.lineTo(x, by + h + 12); ctx.lineTo(x + 8, by + h); ctx.fill();
+  ctx.fillStyle = '#3a2340'; ctx.textAlign = 'center';
+  lines.forEach((l, i) => ctx.fillText(l, bx + w / 2, by + 22 + i * 20));
+}
+
+function drawPark() {
+  const P = park;
+  const sunset = 0; // o dia continua claro lá em cima
+  // Zoom na cabine durante o pedido de casamento
+  let zk = 0;
+  if (P.phase === 'propose') { const u = Math.min(1, P.pt / 60); zk = u * u * (3 - 2 * u); }
+  else if (P.phase === 'celebrate') zk = 1;
+  else if (P.phase === 'toss') { // afasta a câmera pra ver a queda inteira
+    const u = Math.max(0, Math.min(1, (P.pt - TOSS.push) / 35)); zk = 1 - u * u * (3 - 2 * u);
+  }
+  ctx.save();
+  if (zk > 0) {
+    ctx.fillStyle = '#5cc0ff'; ctx.fillRect(0, 0, W, H);
+    const c = cabinPivot(0), fx = c.x - camX, fy = c.y + 40, z = 1 + 1.4 * zk;
+    ctx.translate(fx + (W / 2 - fx) * zk, fy + (H / 2 + 70 - fy) * zk);
+    ctx.scale(z, z);
+    ctx.translate(-fx, -fy);
+  }
+  drawParkBG(sunset);
+  drawFerrisWheel();
+  drawParkObstacles();
+  if (P.phase === 'walk') {
+    for (const tk of P.tickets) if (!tk.got) drawParkTicket(tk.x - camX, tk.y + Math.sin(tick * 0.08 + tk.phase) * 4, Math.sin(tick * 0.05 + tk.phase) * 0.15);
+  }
+  for (const e of P.enemies) drawParkEnemy(e);
+
+  if (!P.inCabin) {
+    const walking = P.phase === 'board';
+    const bob = walking ? -Math.abs(Math.sin(P.erickAnim * 2)) * 1.5 : 0;
+    const ex = P.erickX - camX;
+    drawBoy(ex, GROUND - 54 + bob, P.erickFace, 1, false, null, walking ? Math.sin(P.erickAnim * 2) * 4 : 0);
+    drawPlayer();
+    if (walking) {
+      const gx = player.x + player.w / 2 - camX;
+      ctx.strokeStyle = '#ffd8b5'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(gx + 8, GROUND - 16); ctx.lineTo(ex - 8, GROUND - 20 + bob); ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+    if (P.phase === 'walk' && player.x > PARK_STOP - 500) {
+      ctx.globalAlpha = 0.8 + Math.sin(tick * 0.1) * 0.2;
+      ctx.fillStyle = '#ff3d63'; heartPath(ex, GROUND - 92 + Math.sin(tick * 0.08) * 4, 14); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (P.phase === 'meet' && P.t > 30 && P.t <= 150) drawSpeechBubble(ex, GROUND - 60, CONFIG.parqueFala1);
+    if (P.phase === 'meet' && P.t > 160) drawSpeechBubble(player.x + player.w / 2 - camX, GROUND - 60, CONFIG.parqueResposta);
+  }
+  if (P.kiss) {
+    const c = cabinPivot(0);
+    ctx.shadowColor = '#ff4d6d'; ctx.shadowBlur = 14; ctx.fillStyle = '#ff3d63';
+    heartPath(c.x - camX, c.y - 40 - Math.sin(tick * 0.1) * 4, 24); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  if (P.kneel && P.boxOpen > 0.7) {
+    const c = cabinPivot(0);
+    ctx.shadowColor = '#ff4d6d'; ctx.shadowBlur = 10; ctx.fillStyle = '#ff3d63';
+    heartPath(c.x - camX - 1, c.y + 22 - Math.sin(tick * 0.09) * 2, 10); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  if (P.sad) { const c = cabinPivot(0); drawHeavyCry(c.x - camX + 14, c.y + 78 - 54); }
+  if (P.phase === 'toss') drawTossFront();
+  drawParticles();
+  ctx.restore();
+
+  // HUD
+  if (P.phase === 'walk') {
+    ctx.fillStyle = 'rgba(0,0,0,.58)'; rr(14, 14, 230, 42, 20); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 18px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`🎟️ Ingressos: ${P.count}/${PARK_TICKETS}`, 29, 42);
+  }
+  if (toastT > 0) {
+    ctx.globalAlpha = Math.min(1, toastT / 25);
+    ctx.font = 'bold 17px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'center';
+    const tw = ctx.measureText(toast).width + 38;
+    ctx.fillStyle = 'rgba(0,0,0,.62)'; rr(W / 2 - tw / 2, 66, tw, 38, 19); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(toast, W / 2, 91); ctx.globalAlpha = 1;
+  }
+  const sx = 65 - camX;
+  if (sx > -340 && sx < W) {
+    ctx.fillStyle = 'rgba(43, 16, 66, 0.82)'; rr(sx, 86, 320, 66, 14); ctx.fill();
+    ctx.fillStyle = '#ffe3a3'; ctx.font = 'bold 26px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Passeio no parque 🎡', sx + 18, 120);
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = '14px "Trebuchet MS", system-ui, sans-serif';
+    ctx.fillText('Fase 3  •  Colete os ingressos 🎟️', sx + 18, 142);
+  }
+  if (dlg) drawDialogBoxUI();
+  if (P.cardShown) {
+    const a = Math.min(1, (P.pt - 220) / 40);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold 34px Georgia, serif, sans-serif';
+    ctx.fillText(CONFIG.parqueDepois, W / 2, H / 2 - 30);
+    ctx.fillStyle = '#ffe3a3'; ctx.font = 'bold 32px "Trebuchet MS", system-ui, sans-serif';
+    ctx.fillText(CONFIG.textoGrandeDia, W / 2, H / 2 + 22);
+    ctx.globalAlpha = 1;
+  }
 }
 
 /* ============================================================
@@ -2743,7 +3484,7 @@ function drawWedding() {
     ctx.fillText('O casamento 💒', sx + 18, 120);
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     ctx.font = '14px "Trebuchet MS", system-ui, sans-serif';
-    ctx.fillText('Fase 3  •  Colete todas as rosas 🌹', sx + 18, 142);
+    ctx.fillText('Fase 4  •  Colete todas as rosas 🌹', sx + 18, 142);
   }
   if (wed.phase === 'exit') {
     const msg = 'Recém-casados! 💕🎉';
@@ -4113,6 +4854,7 @@ function stepGame() {
   else if (state === 'dialog') updateDialog();
   else if (state === 'seasons') updateSeasons();
   else if (state === 'wedding') updateWedding();
+  else if (state === 'park') updatePark();
   else if (state === 'timeJump') updateTimeJump();
   else if (state === 'ending') updateEnding();
   if (apartmentReveal > 0) apartmentReveal--;
@@ -4137,6 +4879,8 @@ function loop(now = performance.now()) {
     drawPrologue();
   } else if (state === 'seasons') {
     drawSeasons();
+  } else if (state === 'park' || (state === 'dead' && currentLevel === 4)) {
+    drawPark();
   } else if (state === 'wedding' || (state === 'dead' && currentLevel === 3)) {
     drawWedding();
   } else if (state === 'ending') {
@@ -4160,9 +4904,9 @@ function loop(now = performance.now()) {
 
 /* ---------- controles de tela e seleção de fases ---------- */
 const UNLOCK_KEY = 'borboleta_colorida_zerado_v1';
-let gameCompletedOnce = false;
+let gameCompletedOnce = !!CONFIG.liberarFases;
 try {
-  gameCompletedOnce = localStorage.getItem(UNLOCK_KEY) === '1';
+  if (localStorage.getItem(UNLOCK_KEY) === '1') gameCompletedOnce = true;
 } catch (e) {}
 
 function updateStageSelectUI() {
@@ -4246,8 +4990,9 @@ function startInterlude() { bgm.stop(); gameBgm.stop(); romanceBgm.stop(); reset
 document.getElementById('btnStart').onclick = startPrologue;
 document.getElementById('btnStage1').onclick = () => startLevel(1);
 document.getElementById('btnStage2').onclick = () => startLevel(2);
+document.getElementById('btnPark').onclick = startPark;
 document.getElementById('btnFinal').onclick = startWedding;
-document.getElementById('btnRetry').onclick = () => currentLevel === 3 ? startWedding() : startLevel(currentLevel);
+document.getElementById('btnRetry').onclick = () => currentLevel === 4 ? startPark() : currentLevel === 3 ? startWedding() : startLevel(currentLevel);
 document.getElementById('btnDeadMenu').onclick = goToMenu;
 document.getElementById('btnReplayLevel').onclick = () => currentLevel === 3 ? startWedding() : startLevel(currentLevel);
 document.getElementById('btnNext').onclick = () => currentLevel === 1 ? startInterlude() : startSeasons();
