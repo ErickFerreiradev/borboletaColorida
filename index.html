@@ -55,6 +55,9 @@
     display: flex; flex-direction: column; align-items: center; gap: 10px;
   }
   #stageSelect.hidden { display: none; }
+  #menu { overflow-y: auto; justify-content: safe center; }
+  #stageSelect { flex-shrink: 0; }
+  #stageSelect .cenas { flex-wrap: wrap; justify-content: center; max-width: 720px; }
   #stageSelect .stage-label {
     font-size: clamp(12px, 1.7vw, 15px); color: #ffe3a3; font-weight: bold;
   }
@@ -124,6 +127,34 @@
     #menu { padding: 3%; }
     #stageSelect { margin-top: clamp(24px, 4vh, 42px); }
   }
+  #btnSecreto { position: absolute; right: 12px; bottom: 10px; font: inherit; font-size: clamp(11px, 1.4vw, 14px); font-weight: bold; color: #fff; cursor: pointer;
+    background: rgba(255,93,115,.35); border: 1px solid rgba(255,255,255,.4); border-radius: 999px; padding: .5em 1em; }
+  #segredo { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; cursor: pointer;
+    background: rgba(40,8,40,.95); color: #ff7eb3; font-size: clamp(34px, 8vw, 80px); font-weight: bold; text-align: center; padding: 16px; }
+  #segredo small { font-size: 14px; color: rgba(255,255,255,.6); font-weight: normal; }
+  #segredo.hidden { display: none; }
+  /* Menu em tela cheia; o botão secreto fica sempre no rodapé, sem cobrir nada. */
+  #menu { position: fixed; inset: 0; z-index: 6; justify-content: flex-start; box-sizing: border-box; overflow-x: hidden;
+    padding: 12px 14px max(10px, env(safe-area-inset-bottom)); }
+  #menu > * { flex-shrink: 0; }
+  #menu > .menu-badge { margin-top: auto; }
+  #menu #btnSecreto { position: static; align-self: flex-end; margin: auto 0 0; }
+  body:has(#menu:not(.hidden)) #touch { display: none; } /* no menu não precisa dos botões de andar */
+  @media (max-width: 700px) {
+    #menu #stageSelect { margin-top: 18px; padding: 10px; gap: 9px; }
+    #menu #stageSelect .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 100%; }
+    #menu #stageSelect .stage-btn { width: 100%; min-height: 40px; padding: .4em .5em; font-size: 13px; }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    #menu { padding-top: 6px; }
+    #menu h1, #menu p { margin-top: 2px; margin-bottom: 4px; }
+    #menu #stageSelect { margin-top: 8px; padding: 6px 10px; gap: 5px; max-width: 94vw; }
+    #menu #stageSelect .stage-btn { min-height: 0; padding: .35em .9em; font-size: 12px; }
+    #menu small { display: none; }
+  }
+  @media (max-height: 600px) and (min-width: 701px) {
+    #menu #stageSelect { margin-top: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -146,8 +177,16 @@
           <button class="big sec stage-btn" id="btnPark">Fase 3 (Parque) 🎡</button>
           <button class="big sec stage-btn" id="btnFinal">Fase 4 (Casamento) 💒</button>
         </div>
+        <span class="stage-label">🎞️ Seleção de Cenas</span>
+        <div class="btn-row cenas">
+          <button class="big sec stage-btn" data-cena="shopping">Shopping 🚗</button>
+          <button class="big sec stage-btn" data-cena="estacoes">Estações 🍂</button>
+          <button class="big sec stage-btn" data-cena="roda">Roda gigante 🎡</button>
+        </div>
       </div>
       <small>Setas ou A / D para andar &nbsp;•&nbsp; Espaço ou ↑ para pular &nbsp;•&nbsp; Pule em cima dos inimigos!</small>
+      <button id="btnSecreto" type="button">Botão secreto 🤫</button>
+      <div id="segredo" class="hidden">EU AMO MAIS! 💖<small>toque para fechar</small></div>
     </div>
 
     <div id="dead" class="overlay hidden">
@@ -1322,31 +1361,94 @@ function drawMallParking() {
     ctx.fillText(idx === 0 ? 'G1-A' : 'G1-B', px, GROUND - 65);
   });
 
-  const carX = 435, carY = GROUND - 68;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(carX + 68, GROUND + 2, 74, 8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#c93b4b';
-  rr(carX + 18, carY - 26, 84, 30, 10); ctx.fill();
-  ctx.fillStyle = '#9fd3e8';
-  rr(carX + 26, carY - 21, 30, 18, 5); ctx.fill();
-  rr(carX + 62, carY - 21, 32, 18, 5); ctx.fill();
-  ctx.fillStyle = '#d94858';
-  rr(carX, carY, 136, 46, 9); ctx.fill();
-  ctx.fillStyle = '#ffe9a3'; rr(carX + 122, carY + 14, 10, 8, 2); ctx.fill();
-  ctx.fillStyle = '#ff5c5c'; rr(carX + 4, carY + 14, 10, 8, 2); ctx.fill();
-  ctx.fillStyle = '#1c1f26';
-  ctx.beginPath(); ctx.arc(carX + 30, GROUND, 14, 0, Math.PI * 2); ctx.arc(carX + 106, GROUND, 14, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#9aa3b2';
-  ctx.beginPath(); ctx.arc(carX + 30, GROUND, 6, 0, Math.PI * 2); ctx.arc(carX + 106, GROUND, 6, 0, Math.PI * 2); ctx.fill();
-
-  ctx.fillStyle = '#4b5160'; ctx.fillRect(0, GROUND, W, H - GROUND);
-  ctx.fillStyle = '#3d424f'; ctx.fillRect(0, GROUND, W, 6);
-  ctx.strokeStyle = 'rgba(255, 224, 102, 0.72)'; ctx.lineWidth = 3;
-  for (let vx = 60; vx < W; vx += 180) {
-    ctx.beginPath(); ctx.moveTo(vx, GROUND + 8); ctx.lineTo(vx - 24, H); ctx.stroke();
+  // piso com leve gradiente, vagas pintadas e faixa
+  const piso = ctx.createLinearGradient(0, GROUND, 0, H);
+  piso.addColorStop(0, '#555b6b'); piso.addColorStop(1, '#363b47');
+  ctx.fillStyle = piso; ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = '#6b7284'; ctx.fillRect(0, GROUND, W, 4);
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 4;
+  for (let vx = 120; vx < W + 60; vx += 240) {
+    ctx.beginPath(); ctx.moveTo(vx, GROUND + 10); ctx.lineTo(vx - 30, H); ctx.stroke();
   }
-  ctx.fillStyle = '#f2b705';
-  ctx.fillRect(0, GROUND + 44, W, 5);
+  ctx.fillStyle = '#f2b705'; ctx.fillRect(0, GROUND + 52, W, 4);
+
+  // portas de vidro do shopping
+  ctx.strokeStyle = '#7d879c'; ctx.lineWidth = 4;
+  ctx.strokeRect(102, 238, 196, GROUND - 238);
+  ctx.beginPath(); ctx.moveTo(200, 238); ctx.lineTo(200, GROUND); ctx.stroke();
+  ctx.fillStyle = '#7d879c'; ctx.fillRect(188, 345, 5, 34); ctx.fillRect(207, 345, 5, 34);
+  ctx.fillStyle = 'rgba(255,255,255,.28)';
+  ctx.beginPath(); ctx.moveTo(118, 252); ctx.lineTo(150, 252); ctx.lineTo(118, 340); ctx.fill();
+
+  // placas de estacionamento e saída
+  ctx.fillStyle = '#2563c9'; rr(878, 190, 52, 52, 8); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 36px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('P', 904, 229);
+  ctx.fillStyle = '#1f8a4c'; rr(620, 196, 110, 32, 6); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Trebuchet MS, sans-serif'; ctx.fillText('SAÍDA  ➜', 675, 217);
+
+  drawParkedCar(850, GROUND - 2, 0.9, '#f7f8fb', '#aab2c0'); // outro carro estacionado
+  drawParkedCar(470, GROUND + 2, 1, '#d62f45', '#8f1c2c');   // o carro do casal
+}
+
+// Sedã visto de lado, de frente para a direita; (cx, base) = centro no chão.
+function drawParkedCar(cx, base, esc, cor, sombra) {
+  ctx.save(); ctx.translate(cx, base); ctx.scale(esc, esc);
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(0, 0, 122, 8, 0, 0, 7); ctx.fill();
+
+  // carroceria (teto, para-brisa, capô e traseira em curvas)
+  const lata = ctx.createLinearGradient(0, -92, 0, -14);
+  lata.addColorStop(0, cor); lata.addColorStop(0.65, cor); lata.addColorStop(1, sombra);
+  ctx.fillStyle = lata;
+  ctx.beginPath();
+  ctx.moveTo(-112, -18);
+  ctx.quadraticCurveTo(-118, -48, -100, -52);
+  ctx.lineTo(-70, -56);
+  ctx.quadraticCurveTo(-48, -90, -14, -92);
+  ctx.lineTo(18, -92);
+  ctx.quadraticCurveTo(44, -88, 64, -57);
+  ctx.quadraticCurveTo(108, -52, 114, -38);
+  ctx.quadraticCurveTo(120, -22, 108, -16);
+  ctx.lineTo(-106, -16);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = sombra; ctx.lineWidth = 2; ctx.stroke();
+
+  // vidros
+  const vidro = ctx.createLinearGradient(0, -86, 0, -57);
+  vidro.addColorStop(0, '#d9f3ff'); vidro.addColorStop(1, '#6f9fc0');
+  ctx.fillStyle = vidro;
+  ctx.beginPath(); ctx.moveTo(-60, -57); ctx.quadraticCurveTo(-42, -85, -14, -86); ctx.lineTo(-4, -86); ctx.lineTo(-4, -57); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(4, -86); ctx.lineTo(18, -86); ctx.quadraticCurveTo(38, -83, 54, -57); ctx.lineTo(4, -57); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.moveTo(16, -83); ctx.lineTo(27, -81); ctx.lineTo(14, -60); ctx.lineTo(8, -60); ctx.fill();
+
+  // brilho, linhas das portas e maçanetas
+  ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-96, -46); ctx.quadraticCurveTo(0, -52, 100, -43); ctx.stroke();
+  ctx.strokeStyle = sombra; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, -56); ctx.lineTo(0, -20); ctx.moveTo(-50, -54); ctx.lineTo(-48, -36); ctx.moveTo(55, -55); ctx.lineTo(48, -30); ctx.stroke();
+  ctx.fillStyle = '#e9edf5'; rr(-18, -45, 12, 4, 2); ctx.fill(); rr(30, -45, 12, 4, 2); ctx.fill();
+  ctx.lineCap = 'butt';
+
+  // retrovisor, farol, lanterna e para-choques
+  ctx.fillStyle = sombra; ctx.beginPath(); ctx.ellipse(57, -60, 8, 5, -0.3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.ellipse(106, -37, 7, 5, 0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ff5252'; rr(-113, -45, 8, 12, 3); ctx.fill();
+  ctx.fillStyle = '#2a2e38'; rr(-116, -24, 28, 9, 4); ctx.fill(); rr(90, -24, 28, 9, 4); ctx.fill();
+
+  // rodas com caixa e calota raiada
+  [-66, 68].forEach(rx => {
+    ctx.fillStyle = '#1a1c22'; ctx.beginPath(); ctx.arc(rx, -17, 24, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#111318'; ctx.beginPath(); ctx.arc(rx, -19, 19, 0, 7); ctx.fill();
+    ctx.fillStyle = '#c9d0dc'; ctx.beginPath(); ctx.arc(rx, -19, 11, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#6d7585'; ctx.lineWidth = 2;
+    for (let k = 0; k < 5; k++) {
+      const a = k * Math.PI * 2 / 5;
+      ctx.beginPath(); ctx.moveTo(rx, -19); ctx.lineTo(rx + Math.cos(a) * 10, -19 + Math.sin(a) * 10); ctx.stroke();
+    }
+    ctx.fillStyle = '#4b5262'; ctx.beginPath(); ctx.arc(rx, -19, 3, 0, 7); ctx.fill();
+  });
+  ctx.restore();
 }
 
 function drawPrologue() {
@@ -4903,7 +5005,7 @@ function loop(now = performance.now()) {
 }
 
 /* ---------- controles de tela e seleção de fases ---------- */
-const UNLOCK_KEY = 'borboleta_colorida_zerado_v1';
+const UNLOCK_KEY = 'borboleta_colorida_zerado_v2';
 let gameCompletedOnce = !!CONFIG.liberarFases;
 try {
   if (localStorage.getItem(UNLOCK_KEY) === '1') gameCompletedOnce = true;
@@ -5001,6 +5103,20 @@ document.getElementById('btnWinMenu').onclick = goToMenu;
 document.getElementById('btnEndingReplay').onclick = startWedding;
 document.getElementById('btnEndingRestart').onclick = startPrologue;
 document.getElementById('btnEndingMenu').onclick = goToMenu;
+// Seleção de cenas: pula direto para os momentos da história.
+const CENAS = {
+  shopping: startInterlude,
+  estacoes: () => startSeasons(1),
+  roda: () => {
+    startPark(); gameBgm.stop(); romanceBgm.start();
+    Object.assign(park, { phase: 'propose', pt: 0, inCabin: true, theta: Math.PI, enemies: [], kneel: false, boxOpen: 0, sad: false });
+    camX = PARK_W - W;
+  },
+};
+document.querySelectorAll('[data-cena]').forEach(b => b.onclick = () => { b.blur(); particles = []; CENAS[b.dataset.cena](); });
+const segredo = document.getElementById('segredo');
+document.getElementById('btnSecreto').onclick = e => { e.currentTarget.blur(); segredo.classList.remove('hidden'); sfx.win(); };
+segredo.onclick = () => segredo.classList.add('hidden');
 updateStageSelectUI();
 
 resetGame(1);
