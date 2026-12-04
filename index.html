@@ -368,58 +368,84 @@ const bgm = {
   }
 };
 
-/* ---------- trilha instrumental das fases (exceto casamento) ---------- */
-const gameBgm = {
-  audio: null,
-  start() {
-    if (!this.audio) {
-      this.audio = new Audio('https://incompetech.com/music/royalty-free/mp3-royaltyfree/Pixelland.mp3');
-      this.audio.loop = true;
-      this.audio.preload = 'auto';
-      // Música ambiente: fica em segundo plano, sem competir com os efeitos.
-      this.audio.volume = 0.02;
-    }
-    if (this.audio.paused) {
-      const playback = this.audio.play();
-      if (playback && typeof playback.catch === 'function') {
-        playback.catch(() => {
-          // O navegador pode bloquear áudio até uma interação do jogador.
-        });
+/* ---------- trilhas em MP3 tocadas via Web Audio ----------
+   No iPhone/iPad o Safari IGNORA audio.volume (fica sempre 100%).
+   Por isso as músicas passam por um GainNode do Web Audio, que respeita
+   o volume em qualquer aparelho. Se o arquivo não puder ser lido pelo
+   Web Audio (ex.: servidor sem CORS), cai no <audio> comum como reserva. */
+function getAudioCtx() {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function makeMusicTrack(url, volume) {
+  return {
+    url, volume,
+    buffer: null, loading: null, failed: false,
+    src: null, gain: null, wanted: false, fallback: null,
+    load() {
+      if (this.buffer || this.failed) return Promise.resolve();
+      if (!this.loading) {
+        this.loading = fetch(this.url, { mode: 'cors' })
+          .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.arrayBuffer(); })
+          .then(data => new Promise((res, rej) => getAudioCtx().decodeAudioData(data, res, rej)))
+          .then(buf => { this.buffer = buf; })
+          .catch(() => { this.failed = true; });
+      }
+      return this.loading;
+    },
+    start() {
+      this.wanted = true;
+      const ac = getAudioCtx(); // resume dentro do toque do jogador (exigência do iOS)
+      if (this.src || (this.fallback && !this.fallback.paused)) return;
+      this.load().then(() => {
+        if (!this.wanted || this.src) return;
+        if (this.buffer) {
+          const s = ac.createBufferSource();
+          s.buffer = this.buffer;
+          s.loop = true;
+          const g = ac.createGain();
+          g.gain.value = this.volume;
+          s.connect(g); g.connect(ac.destination);
+          s.start();
+          this.src = s; this.gain = g;
+        } else {
+          // Reserva: <audio> normal (no iOS o volume não é respeitado aqui).
+          if (!this.fallback) {
+            this.fallback = new Audio(this.url);
+            this.fallback.loop = true;
+          }
+          this.fallback.volume = this.volume;
+          const p = this.fallback.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+      });
+    },
+    stop() {
+      this.wanted = false;
+      if (this.src) {
+        try { this.src.stop(); } catch (e) {}
+        this.src.disconnect();
+        this.src = null;
+      }
+      if (this.fallback) {
+        this.fallback.pause();
+        this.fallback.currentTime = 0;
       }
     }
-  },
-  stop() {
-    if (!this.audio) return;
-    this.audio.pause();
-    this.audio.currentTime = 0;
-  }
-};
+  };
+}
+
+/* ---------- trilha instrumental das fases (exceto casamento) ---------- */
+// Música ambiente: fica em segundo plano, sem competir com os efeitos.
+const gameBgm = makeMusicTrack('https://incompetech.com/music/royalty-free/mp3-royaltyfree/Pixelland.mp3', 0.02);
 
 /* ---------- trilha romântica da cutscene "3 anos depois" ---------- */
-const romanceBgm = {
-  // Pré-carrega a faixa para reduzir a espera na cutscene dos anos juntos.
-  audio: (() => {
-    const audio = new Audio('https://incompetech.com/music/royalty-free/mp3-royaltyfree/There%20is%20Romance.mp3');
-    audio.loop = true;
-    audio.preload = 'auto';
-    audio.volume = 1.0;
-    audio.load();
-    return audio;
-  })(),
-  start() {
-    if (!this.audio) return;
-    this.audio.volume = 0.8;
-    if (this.audio.paused) {
-      const playback = this.audio.play();
-      if (playback && typeof playback.catch === 'function') playback.catch(() => {});
-    }
-  },
-  stop() {
-    if (!this.audio) return;
-    this.audio.pause();
-    this.audio.currentTime = 0;
-  }
-};
+const romanceBgm = makeMusicTrack('https://incompetech.com/music/royalty-free/mp3-royaltyfree/There%20is%20Romance.mp3', 0.8);
+// Pré-carrega as faixas para não haver espera quando a fase/cutscene começar.
+gameBgm.load();
+romanceBgm.load();
 
 /* ---------- entrada ---------- */
 const input = { left: false, right: false, jump: false };
