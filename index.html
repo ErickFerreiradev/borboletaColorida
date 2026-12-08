@@ -354,7 +354,7 @@ const CONFIG = {
 const W = 960, H = 540, GROUND = 470, LEVEL_W = 4300;
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const DPR = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
+const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
 canvas.width = W * DPR;
 canvas.height = H * DPR;
 ctx.imageSmoothingEnabled = true;
@@ -1707,13 +1707,10 @@ function drawChurch() {
     ctx.fill();
 
     ctx.fillStyle = '#ffd97d';
-    ctx.shadowColor = '#ffd36e';
-    ctx.shadowBlur = 12;
     ctx.fillRect(wx, 318, 28, 58);
     ctx.beginPath();
     ctx.arc(wx + 14, 318, 14, Math.PI, 0);
     ctx.fill();
-    ctx.shadowBlur = 0;
 
     // Caixilhos cinza
     ctx.fillStyle = '#7d8590';
@@ -1787,9 +1784,8 @@ function drawMallParking() {
     ctx.beginPath(); ctx.moveTo(lx - 45, 82); ctx.lineTo(lx + 45, 82); ctx.lineTo(lx + 150, GROUND); ctx.lineTo(lx - 150, GROUND); ctx.closePath(); ctx.fill();
 
     ctx.fillStyle = '#232834'; rr(lx - 54, 72, 108, 12, 4); ctx.fill();
-    ctx.fillStyle = '#fff6dc'; ctx.shadowColor = '#ffe9a8'; ctx.shadowBlur = 16;
+    ctx.fillStyle = '#fff6dc';
     rr(lx - 48, 75, 96, 6, 3); ctx.fill();
-    ctx.shadowBlur = 0;
   });
 
   ctx.fillStyle = '#3a404f';
@@ -2954,8 +2950,10 @@ function drawSeasonBG(k, scroll) {
   // sol
   if (k !== 3) {
     const sun = k === 1 ? [800, 90, 44, '#fff3a0'] : k === 0 ? [820, 105, 34, '#fff4d0'] : [770, 170, 40, '#ffb35c'];
-    ctx.fillStyle = sun[3]; ctx.shadowColor = sun[3]; ctx.shadowBlur = 50;
-    ctx.beginPath(); ctx.arc(sun[0], sun[1], sun[2], 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255, 240, 175, 0.22)';
+    ctx.beginPath(); ctx.arc(sun[0], sun[1], sun[2] + 18, 0, 7); ctx.fill();
+    ctx.fillStyle = sun[3];
+    ctx.beginPath(); ctx.arc(sun[0], sun[1], sun[2], 0, 7); ctx.fill();
   }
   // nuvens
   ctx.fillStyle = k === 3 ? 'rgba(225,232,240,.95)' : 'rgba(255,255,255,.78)';
@@ -3405,9 +3403,11 @@ function drawParkBG(sunset) {
   }
   // sol (desce durante o pôr do sol)
   const sunY = 95 + sunset * 230;
-  ctx.fillStyle = sunset > 0.3 ? '#ffb35c' : '#fff3a0';
-  ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 50;
-  ctx.beginPath(); ctx.arc(190, sunY, 42, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  const sunCol = sunset > 0.3 ? '#ffb35c' : '#fff3a0';
+  ctx.fillStyle = sunset > 0.3 ? 'rgba(255, 179, 92, 0.24)' : 'rgba(255, 243, 160, 0.24)';
+  ctx.beginPath(); ctx.arc(190, sunY, 60, 0, 7); ctx.fill();
+  ctx.fillStyle = sunCol;
+  ctx.beginPath(); ctx.arc(190, sunY, 42, 0, 7); ctx.fill();
 
   ctx.fillStyle = sunset > 0.5 ? 'rgba(255,214,220,.75)' : 'rgba(255,255,255,.8)';
   for (let i = 0; i < 6; i++) {
@@ -3626,9 +3626,7 @@ function drawFerrisWheel() {
     const a = i * Math.PI / 16 + P.theta;
     const on = (Math.floor(tick / 10) + i) % 3 !== 0;
     ctx.fillStyle = on ? ['#ffe066', '#ff6b9d', '#6be5ff'][i % 3] : 'rgba(255,255,255,.5)';
-    if (on) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8; }
     ctx.beginPath(); ctx.arc(wx + Math.cos(a) * WHEEL_R, cy + Math.sin(a) * WHEEL_R, 3, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
   }
   // estrutura (pés)
   ctx.strokeStyle = '#d0d4de'; ctx.lineWidth = 10; ctx.lineCap = 'round';
@@ -3932,6 +3930,7 @@ function spawnPetal() {
 }
 
 function spawnRiceBurst(originX, originY, dirX = 1) {
+  if (particles.length > 220) return;
   for (let i = 0; i < 4; i++) {
     particles.push({
       x: originX + (Math.random() - 0.5) * 18,
@@ -4056,13 +4055,21 @@ function updateWedding() {
         // Detecta o primeiro bloqueio e encosta a pomba na borda dele.
         // Assim ela não fica alternando de direção enquanto continua sobreposta
         // ao mesmo obstáculo (o que causava o movimento de vai e volta).
-        const blockingObject = [
-          ...wed.obstacles.filter(obstacle => obstacle.solid),
-          ...wed.enemies.filter(obstacle => obstacle !== e && obstacle.alive && obstacle.hazard)
-        ].find(obstacle =>
-          e.x + e.w > obstacle.x && e.x < obstacle.x + obstacle.w &&
-          e.y + e.h > obstacle.y && e.y < obstacle.y + obstacle.h
-        );
+        let blockingObject = null;
+        for (const obstacle of wed.obstacles) {
+          if (obstacle.solid && e.x + e.w > obstacle.x && e.x < obstacle.x + obstacle.w && e.y + e.h > obstacle.y && e.y < obstacle.y + obstacle.h) {
+            blockingObject = obstacle;
+            break;
+          }
+        }
+        if (!blockingObject) {
+          for (const obstacle of wed.enemies) {
+            if (obstacle !== e && obstacle.alive && obstacle.hazard && e.x + e.w > obstacle.x && e.x < obstacle.x + obstacle.w && e.y + e.h > obstacle.y && e.y < obstacle.y + obstacle.h) {
+              blockingObject = obstacle;
+              break;
+            }
+          }
+        }
 
         if (blockingObject) {
           if (e.dir > 0) {
@@ -4193,6 +4200,7 @@ function updateWedding() {
     }
     q.life--;
   }
+  if (particles.length > 260) particles.splice(0, particles.length - 260);
   particles = particles.filter(q => q.life > 0 && q.y < H + 20);
 
   const focusX = wed.phase === 'exit' ? p.x + 15 : p.x + p.w / 2;
@@ -4298,9 +4306,8 @@ function drawAltar() {
     ctx.fillStyle = '#c9a227'; ctx.fillRect(vx - 6, ty - 10, 12, 4);
     ctx.fillStyle = '#fffaf0'; ctx.fillRect(vx - 3, ty - 42, 6, 32);
     const fl = Math.sin(tick * 0.3 + vx) * 1.2;
-    ctx.fillStyle = '#ffcf4d'; ctx.shadowColor = '#ffcf4d'; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ffcf4d';
     ctx.beginPath(); ctx.ellipse(vx, ty - 48 + fl * 0.3, 3, 6 + fl, 0, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
   });
   drawFlowerStand(4280 - camX);
   drawFlowerStand(4570 - camX);
@@ -4531,7 +4538,6 @@ function drawWeddingRose(cx, cy, scale = 1) {
   ctx.beginPath(); ctx.ellipse(-5, 11, 5, 2.6, -0.55, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(5, 14, 5, 2.6, 0.55, 0, Math.PI * 2); ctx.fill();
   // pétalas vermelhas em camadas
-  ctx.shadowColor = 'rgba(210, 15, 48, .55)'; ctx.shadowBlur = 7;
   ctx.fillStyle = '#b80f2e'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ed294b';
   for (let i = 0; i < 5; i++) {
@@ -4539,7 +4545,7 @@ function drawWeddingRose(cx, cy, scale = 1) {
     ctx.beginPath(); ctx.ellipse(Math.cos(a) * 3.2, Math.sin(a) * 3.2, 4.2, 3.1, a, 0, Math.PI * 2); ctx.fill();
   }
   ctx.fillStyle = '#ff7184'; ctx.beginPath(); ctx.arc(-1.2, -1.5, 2.5, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowBlur = 0; ctx.restore();
+  ctx.restore();
 }
 
 function drawWeddingRoses() {
@@ -6582,11 +6588,10 @@ function drawApartmentProposalDecor() {
     ctx.save(); ctx.translate(x, y); ctx.rotate(sway * 0.014);
     const g = ctx.createRadialGradient(-r * 0.4, -r * 0.5, r * 0.1, 0, 0, r * 1.6);
     g.addColorStop(0, light); g.addColorStop(0.5, mid); g.addColorStop(1, dark);
-    ctx.fillStyle = g; ctx.shadowColor = 'rgba(255,82,110,.55)'; ctx.shadowBlur = 8;
+    ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(0, r * 0.82);
     ctx.bezierCurveTo(-r * 1.45, -r * 0.02, -r * 0.92, -r * 1.18, 0, -r * 0.52);
     ctx.bezierCurveTo(r * 0.92, -r * 1.18, r * 1.45, -r * 0.02, 0, r * 0.82); ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(0, r * 0.8); ctx.lineTo(-3.2, r * 1.08); ctx.lineTo(3.2, r * 1.08); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.5)';
     ctx.beginPath(); ctx.ellipse(-r * 0.5, -r * 0.32, r * 0.17, r * 0.32, -0.5, 0, Math.PI * 2); ctx.fill();
