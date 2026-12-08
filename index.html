@@ -6532,12 +6532,12 @@ function drawFallView() {
 
   // falas da Gi
   if (b.phase === 'fall') {
-    const lines = [[20, 17, 'AAAAAAAAAH!!!'], [14, 12, 'SEU MALUCO!! 😡'], [9, 7, 'EU SÓ DISSE NÃO!!'], [4, 2, 'A PISCINA?!']];
+    const lines = [[20, 17, 'AAAAAAAAAH!!!'], [14, 12, 'SEU MALUCO!! 😡'], [9, 7, 'EU SÓ DISSE NÃO!!'], [4, 2, 'SOCORRO?!']];
     for (const [a, z, txt] of lines) if (floorNow <= a && floorNow >= z) drawSpeechBubble(gx, gys - 34, txt);
   } else if (b.phase === 'splash') {
     const f = b.ft;
-    if (f >= 6 && f < 70) drawSpeechBubble(gx, gys - 34, 'glub glub... 🫧');
-    if (f >= 150) drawSpeechBubble(gx, gys - 44, '...pelo menos tinha piscina! 💦');
+    if (f >= 6 && f < 70) drawSpeechBubble(gx, gys - 34, 'Voce me odeia?... 🫧');
+    if (f >= 150) drawSpeechBubble(gx, gys - 44, 'Pra piorar a psicina ta um gelo! 💦');
     if (f < 60) {
       ctx.font = 'bold 44px "Trebuchet MS", system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.lineWidth = 7; ctx.strokeStyle = '#0d4c7a'; ctx.fillStyle = '#e8fbff';
